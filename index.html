@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>EmailChat Pro Fix</title>
+    <style>
+        :root {
+            --verde: #005c4b;
+            --verde-msg: #d9fdd3;
+            --blu: #01579b;
+            --bg: #efeae2;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: sans-serif; }
+        body, html { width: 100%; height: 100%; background-color: #f0f2f5; overflow: hidden; }
+
+        /* SCHERMATE */
+        .screen {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            display: none; flex-direction: column; z-index: 10;
+        }
+
+        /* LOGIN */
+        #screen-login {
+            display: flex; justify-content: center; align-items: center;
+            background: linear-gradient(135deg, var(--verde), var(--blu));
+            z-index: 100;
+        }
+        .card {
+            background: white; width: 90%; max-width: 400px; padding: 40px;
+            border-radius: 20px; text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+        }
+
+        /* HEADER */
+        header {
+            background: var(--verde); color: white; padding: 15px;
+            display: flex; justify-content: space-between; align-items: center;
+            height: 60px; font-weight: bold;
+        }
+
+        /* LISTA */
+        .contatto {
+            display: flex; align-items: center; padding: 15px 20px;
+            border-bottom: 1px solid #eee; background: white; cursor: pointer;
+        }
+        .avatar {
+            width: 45px; height: 45px; background: var(--blu); color: white;
+            border-radius: 50%; display: flex; justify-content: center;
+            align-items: center; margin-right: 15px; font-weight: bold;
+        }
+
+        /* CHAT */
+        #chat-window { 
+            flex: 1; padding: 15px; overflow-y: auto; display: flex; 
+            flex-direction: column; gap: 10px; background: var(--bg);
+        }
+        .bubble {
+            max-width: 80%; padding: 10px 15px; border-radius: 12px;
+            font-size: 15px; box-shadow: 0 1px 2px rgba(0,0,0,0.1);
+        }
+        .sent { background: var(--verde-msg); align-self: flex-end; }
+        .received { background: white; align-self: flex-start; }
+
+        /* BOTTONI E INPUT */
+        input {
+            width: 100%; padding: 12px; margin: 10px 0;
+            border: 1px solid #ddd; border-radius: 8px; font-size: 16px;
+        }
+        .btn {
+            background: var(--blu); color: white; border: none;
+            padding: 15px; border-radius: 10px; width: 100%;
+            font-weight: bold; cursor: pointer;
+        }
+        .fab {
+            position: fixed; bottom: 25px; right: 25px;
+            width: 60px; height: 60px; background: #008069;
+            color: white; border: none; border-radius: 50%;
+            font-size: 30px; box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+            display: flex; justify-content: center; align-items: center;
+        }
+
+        /* MODALE */
+        #modal {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.7); display: none;
+            justify-content: center; align-items: center; z-index: 200;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="screen-login" class="screen">
+        <div class="card">
+            <h2 style="margin-bottom:20px;">Accedi a EmailChat</h2>
+            <input type="email" id="login-mail" placeholder="Inserisci la tua email...">
+            <button class="btn" onclick="handleLogin()">ACCEDI</button>
+        </div>
+    </div>
+
+    <div id="screen-list" class="screen">
+        <header>
+            <span onclick="handleLogout()" style="font-size:12px; cursor:pointer; background:rgba(0,0,0,0.2); padding:5px; border-radius:5px;">LOGOUT</span>
+            <span id="my-tag">Lista</span>
+            <div style="width:40px;"></div>
+        </header>
+        <div id="list-container" style="flex:1; overflow-y:auto; background:white;"></div>
+        <button class="fab" onclick="toggleModal(true)">+</button>
+    </div>
+
+    <div id="screen-chat" class="screen">
+        <header>
+            <span onclick="showScreen('screen-list')" style="font-size:25px; cursor:pointer;">←</span>
+            <span id="chat-title">Nome</span>
+            <div style="width:25px;"></div>
+        </header>
+        <div id="chat-window"></div>
+        <div style="background:#f0f2f5; padding:10px; display:flex; gap:10px;">
+            <input type="text" id="msg-input" placeholder="Messaggio..." style="margin:0; border-radius:20px;">
+            <button onclick="sendMsg()" style="background:var(--verde); color:white; border:none; width:45px; height:45px; border-radius:50%; font-weight:bold;">➤</button>
+        </div>
+    </div>
+
+    <div id="modal">
+        <div class="card" style="padding:25px;">
+            <h3>Nuovo Contatto</h3>
+            <input type="text" id="add-name" placeholder="Nome">
+            <input type="email" id="add-email" placeholder="Email contatto">
+            <button class="btn" onclick="saveContact()">SALVA</button>
+            <p onclick="toggleModal(false)" style="margin-top:15px; color:#666; cursor:pointer;">Annulla</p>
+        </div>
+    </div>
+
+    <script>
+        let user = "";
+        let activeEmail = "";
+
+        // Navigazione
+        function showScreen(id) {
+            document.querySelectorAll('.screen').forEach(s => s.style.display = 'none');
+            document.getElementById(id).style.display = 'flex';
+        }
+
+        // Login corretta
+        function handleLogin() {
+            const mail = document.getElementById('login-mail').value.trim();
+            if (mail.includes('@')) {
+                user = mail;
+                document.getElementById('my-tag').innerText = mail;
+                renderList();
+                showScreen('screen-list');
+            } else {
+                alert("Inserisci un'email valida!");
+            }
+        }
+
+        function handleLogout() {
+            if(confirm("Vuoi uscire?")) {
+                user = "";
+                showScreen('screen-login');
+            }
+        }
+
+        // Modale
+        function toggleModal(s) { document.getElementById('modal').style.display = s ? 'flex' : 'none'; }
+
+        // Salvataggio permanente
+        function saveContact() {
+            const name = document.getElementById('add-name').value.trim();
+            const email = document.getElementById('add-email').value.trim();
+            if (name && email.includes('@')) {
+                let data = JSON.parse(localStorage.getItem('chat_v4') || '{}');
+                if (!data[user]) data[user] = { contacts: [], chats: {} };
+                
+                data[user].contacts.push({ name, email });
+                localStorage.setItem('chat_v4', JSON.stringify(data));
+                
+                document.getElementById('add-name').value = "";
+                document.getElementById('add-email').value = "";
+                toggleModal(false);
+                renderList();
+            }
+        }
+
+        function renderList() {
+            const container = document.getElementById('list-container');
+            container.innerHTML = "";
+            let data = JSON.parse(localStorage.getItem('chat_v4') || '{}');
+            let contacts = data[user]?.contacts || [];
+
+            if (contacts.length === 0) {
+                container.innerHTML = '<p style="text-align:center; padding:50px; color:#999;">Premi + per aggiungere qualcuno</p>';
+                return;
+            }
+
+            contacts.forEach(c => {
+                const d = document.createElement('div');
+                d.className = 'contatto';
+                d.innerHTML = `<div class="avatar">${c.name[0].toUpperCase()}</div><div><b>${c.name}</b><br><small>${c.email}</small></div>`;
+                d.onclick = () => openChat(c);
+                container.appendChild(d);
+            });
+        }
+
+        function openChat(c) {
+            activeEmail = c.email;
+            document.getElementById('chat-title').innerText = c.name;
+            renderMsgs();
+            showScreen('screen-chat');
+        }
+
+        function sendMsg() {
+            const inp = document.getElementById('msg-input');
+            if (!inp.value.trim()) return;
+
+            let data = JSON.parse(localStorage.getItem('chat_v4') || '{}');
+            if (!data[user].chats[activeEmail]) data[user].chats[activeEmail] = [];
+            
+            data[user].chats[activeEmail].push({ text: inp.value, mine: true });
+            localStorage.setItem('chat_v4', JSON.stringify(data));
+            
+            inp.value = "";
+            renderMsgs();
+        }
+
+        function renderMsgs() {
+            const win = document.getElementById('chat-window');
+            win.innerHTML = "";
+            let data = JSON.parse(localStorage.getItem('chat_v4') || '{}');
+            let msgs = data[user]?.chats[activeEmail] || [];
+
+            msgs.forEach(m => {
+                const b = document.createElement('div');
+                b.className = `bubble ${m.mine ? 'sent' : 'received'}`;
+                b.innerText = m.text;
+                win.appendChild(b);
+            });
+            win.scrollTop = win.scrollHeight;
+        }
+
+        // Supporto tasto Invio
+        document.addEventListener('keypress', function (e) {
+            if (e.key === 'Enter') {
+                if (document.getElementById('screen-login').style.display === 'flex') handleLogin();
+                else if (document.getElementById('screen-chat').style.display === 'flex') sendMsg();
+            }
+        });
+
+        window.onload = () => showScreen('screen-login');
+    </script>
+</body>
+</html>
